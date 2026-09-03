@@ -163,14 +163,25 @@ export function buildSvg(opts: BadgeOptions): string {
   const useClip = rx > 0;
   const clipId = `r${Math.abs(hashStr(`${opts.label}|${opts.status}|${style}|${totalW}`)).toString(36)}`;
 
+  // Logo: supports data: / https: URLs as-is, or simple-icons slug (e.g. logo=github)
+  function resolveLogoHref(raw: string, logoColor: string | undefined): string {
+    if (/^(data:|https?:\/\/)/i.test(raw)) return raw;
+    // simple-icons slug: shields uses https://cdn.simpleicons.org/<slug>/<color>
+    const slug = raw.toLowerCase().replace(/[^a-z0-9+.-]/g, "");
+    if (!slug) return raw;
+    const color = logoColor ? logoColor.replace(/^#/, "") : "white";
+    // simpleicons CDN expects hex without #; fallback to white for named colors
+    const hex = /^[0-9a-f]{3,8}$/i.test(color) ? color : "white";
+    return `https://cdn.simpleicons.org/${encodeURIComponent(slug)}/${encodeURIComponent(hex)}`;
+  }
+
   let logoSvg = "";
   if (opts.logo) {
     const h = isBig ? 16 : 14;
     const y = (height - h) / 2;
     const x = 5;
-    const href = escapeXml(opts.logo);
-    // logoColor is ignored for external image hrefs (only for simple-icons inline, which we don't bundle)
-    logoSvg = `<image x="${x}" y="${y}" width="${h}" height="${h}" href="${href}" preserveAspectRatio="xMidYMid meet"/>`;
+    const href = escapeXml(resolveLogoHref(opts.logo, opts.logoColor));
+    logoSvg = `<image x="${x}" y="${y}" width="${h}" height="${h}" href="${href}" xlink:href="${href}" preserveAspectRatio="xMidYMid meet"/>`;
   }
 
   const leftTextColor = style === "social" ? "#333" : "#fff";
