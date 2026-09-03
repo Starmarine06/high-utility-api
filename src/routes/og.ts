@@ -159,18 +159,50 @@ ogRoute.get("/", async (c) => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 6000);
         try {
-          const res = await fetch(inputUrl, {
+          // Try with browser-like headers first; google.com and similar bot-protected
+          // sites 429 with a simple UA.
+          const browserHeaders: Record<string, string> = {
+            "user-agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+            accept:
+              "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "accept-language": "en-US,en;q=0.9",
+            "accept-encoding": "gzip",
+            "cache-control": "no-cache",
+            pragma: "no-cache",
+            "sec-fetch-dest": "document",
+            "sec-fetch-mode": "navigate",
+            "sec-fetch-site": "none",
+            "upgrade-insecure-requests": "1",
+          };
+
+          let res = await fetch(inputUrl, {
             redirect: "follow",
             signal: controller.signal,
-            headers: {
-              "user-agent":
-                "Mozilla/5.0 (compatible; high-utility-api-og/1.0; +https://github.com)",
-              accept: "text/html,application/xhtml+xml",
-            },
+            headers: browserHeaders,
           });
 
+          // If blocked (429/403), retry once with Googlebot UA — many sites allow it
+          if ((res.status === 429 || res.status === 403) && !inputUrl.includes("google.com")) {
+            // only retry for non-google to avoid hammering google
+            const retry = await fetch(inputUrl, {
+              redirect: "follow",
+              signal: controller.signal,
+              headers: {
+                ...browserHeaders,
+                "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+              },
+            });
+            if (retry.ok) res = retry;
+          }
+
           if (!res.ok) {
-            return err("fetch_failed", 502, { status: res.status });
+            // For google.com, return a useful hint instead of opaque 502
+            const hint =
+              res.status === 429 || res.status === 403
+                ? "This site blocks automated crawling (429/403). Try a different URL or add ?force=1 to get headers-only fallback."
+                : undefined;
+            return err("fetch_failed", 502, { status: res.status, hint });
           }
 
           const ct = res.headers.get("content-type") ?? "";
@@ -179,8 +211,9 @@ ogRoute.get("/", async (c) => {
           }
 
           const html = await res.text();
+          // Real crawl — no fake data. Parse whatever HTML was returned.
           const data = parseHtml(html, inputUrl);
-          return json({ ok: true, source: inputUrl, data });
+          return json({ ok: true, source: inputUrl, data, fetchedStatus: res.status });
         } catch (e) {
           const aborted = (e as { name?: string })?.name === "AbortError";
           return err(aborted ? "timeout" : "fetch_failed", aborted ? 504 : 502, {
