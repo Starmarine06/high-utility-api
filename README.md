@@ -161,29 +161,37 @@ Cards use Visa/MC/Amex prefixes and pass the Luhn checksum.
 
 ### 5. Dynamic SVG Badge — `GET /v1/badge`
 
-Embeddable in READMEs (shields.io replacement).
+Embeddable in READMEs (shields.io replacement — dogfooded at the top of this README).
 
 ```markdown
 ![build](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=build&status=passing&color=4c1)
+![with logo](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=build&status=passing&logo=github)
+![npm](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=npm&status=v1.0.0&logo=npm&logoColor=red)
 ```
 
 ```bash
+# Query style (shields compat: ?label=&message=&color= also works)
 curl "https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=coverage&status=95%25&color=97ca00&style=flat"
 curl "https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=build&status=passing&style=for-the-badge"
+# Path style (also supported)
+curl "https://high-utility-api.high-utility-api.workers.dev/v1/badge/build/passing/brightgreen"
+curl "https://high-utility-api.high-utility-api.workers.dev/v1/badge/build/passing/brightgreen?logo=github&logoColor=white"
 curl "https://high-utility-api.high-utility-api.workers.dev/v1/badge/presets"
 ```
 
 | Param | Values | Default |
 |-------|--------|---------|
 | `label` | any string | `build` |
-| `status` | any string | `passing` |
-| `color` | hex (`#4c1`, `4c1`, `#ff0000`), named (`green`, `lightgrey`), or shields keyword (`success`→green) | auto from `status` |
+| `status` / `message` | any string (`message` is alias) | `passing` |
+| `color` | hex (`#4c1`, `4c1`, `#ff0000`, `a4a61d`), named (`green`, `yellowgreen`, `lightgrey`), or shields keyword (`success`→brightgreen, `critical`→red, `informational`→blue) | auto from `status` |
 | `style` | `flat` `flat-square` `plastic` `for-the-badge` `social` | `flat` |
-| `logo` | name or data URL | — |
-| `labelColor` | override left-side bg | — |
+| `logo` | simple-icons slug (`github`, `npm`, `discord`, `javascript`, …) or `https://` / `data:` URL | — |
+| `logoColor` | hex for slug tint (`ff0000`, `white`) | `white` |
+| `logoWidth` | 8–64 | `14` (16 for `for-the-badge`) |
+| `labelColor` | override left-side bg (hex) | `#555` (`#f7f7f7` text `#333` for `social`) |
 | `cacheBust` | `1` to emit `no-store` | off (immutable 1y otherwise) |
 
-Returns `image/svg+xml`. Five presets at `/v1/badge/presets`.
+Returns `image/svg+xml` (Verdana 11px, clipPath-rounded, text-shadow like shields). Eight presets at `/v1/badge/presets`. Path style `/v1/badge/:label/:status/:color` also works.
 
 ---
 
