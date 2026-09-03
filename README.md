@@ -1,6 +1,6 @@
 # High-Utility API
 
-> 5 developer micro-APIs in one Cloudflare Worker. **$0/mo** on the Cloudflare Free Tier.
+> 5 developer micro-APIs
 > Live: **https://high-utility-api.high-utility-api.workers.dev**
 
 [![Deploy to Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?style=flat-square&logo=cloudflare)](https://high-utility-api.high-utility-api.workers.dev)
