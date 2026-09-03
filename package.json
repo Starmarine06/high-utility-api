@@ -1,0 +1,34 @@
+{
+  "name": "high-utility-api",
+  "version": "0.1.0",
+  "description": "$0 cost 5-in-1 utility API on Cloudflare Workers (OG, Parse, Echo, Fake, Badge).",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/run.mjs"
+  },
+  "keywords": [
+    "api",
+    "opengraph",
+    "readability",
+    "markdown",
+    "mock-data",
+    "badge",
+    "webhook",
+    "cloudflare-workers",
+    "free"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "hono": "^4.13.5"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260903.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.128.0"
+  }
+}

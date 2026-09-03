@@ -1,0 +1,14 @@
+name = "high-utility-api"
+main = "src/index.ts"
+compatibility_date = "2026-09-03"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+# $0 cost: stays inside Cloudflare Free Tier (100k req/day, 10ms CPU avg).
+# No KV/R2/D1 needed for v1; Cache API only.
+# Uncomment below ONLY if /v1/echo persistence is required beyond the edge cache.
+# [[kv_namespaces]]
+# binding = "ECHO_STORE"
+# id = "REPLACE_WITH_KV_ID"
