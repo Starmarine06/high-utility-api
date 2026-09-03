@@ -3,10 +3,11 @@
 > 5 developer micro-APIs
 > Live: **https://high-utility-api.high-utility-api.workers.dev**
 
-[![Deploy to Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?style=flat-square&logo=cloudflare)](https://high-utility-api.high-utility-api.workers.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&style=flat-square)]()
-[![Cost](https://img.shields.io/badge/cost-%240%2Fmo-brightgreen?style=flat-square)]()
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+[![Deploy](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=deploy&status=Cloudflare%20Workers&color=F38020)](https://high-utility-api.high-utility-api.workers.dev)
+[![TypeScript](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=TypeScript&status=strict&color=3178C6)](https://github.com/Starmarine06/high-utility-api)
+[![Cost](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=cost&status=%240%2Fmo&color=brightgreen)](https://high-utility-api.high-utility-api.workers.dev)
+[![License: MIT](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=license&status=MIT&color=yellow)](LICENSE)
+<!-- Badges above are dogfooded via this API's own /v1/badge endpoint (shields.io replacement) -->
 
 A single Hono + TypeScript worker that exposes 5 high-utility endpoints devs actually need. No database, no auth, no paid deps — pure edge compute + `caches.default`.
 
