@@ -183,8 +183,7 @@ ogRoute.get("/", async (c) => {
           });
 
           // If blocked (429/403), retry once with Googlebot UA — many sites allow it
-          if ((res.status === 429 || res.status === 403) && !inputUrl.includes("google.com")) {
-            // only retry for non-google to avoid hammering google
+          if (res.status === 429 || res.status === 403) {
             const retry = await fetch(inputUrl, {
               redirect: "follow",
               signal: controller.signal,
@@ -197,12 +196,25 @@ ogRoute.get("/", async (c) => {
           }
 
           if (!res.ok) {
-            // For google.com, return a useful hint instead of opaque 502
-            const hint =
-              res.status === 429 || res.status === 403
-                ? "This site blocks automated crawling (429/403). Try a different URL or add ?force=1 to get headers-only fallback."
-                : undefined;
-            return err("fetch_failed", 502, { status: res.status, hint });
+            const host = (() => { try { return new URL(inputUrl).hostname; } catch { return ""; } })();
+            let hint: string | undefined;
+            if (res.status === 429 || res.status === 403) {
+              hint = "This site blocks automated crawling (429/403). The worker does a real fetch — no fake data — but the origin rejected it.";
+            } else if (res.status === 526) {
+              hint = host.endsWith(".app.com")
+                ? `Invalid host ${host}: you wrote .app.com but Vercel hosts are .app (e.g. https://${host.replace(".app.com", ".app")}). Check the URL for an extra .com. Also: TLS cert mismatch — the host does not exist.`
+                : `TLS 526: origin has invalid certificate for ${host}. The domain may not exist or DNS points to a parked page (e.g. app.com wildcard).`;
+            } else if (res.status === 404) {
+              hint = host.includes("vercel.app")
+                ? `Vercel 404: deployment not found for ${host}. The project may be deleted, private, or the subdomain is wrong. Check Vercel dashboard.`
+                : `Origin returned 404 for ${inputUrl}. The page does not exist.`;
+            } else if (res.status >= 500) {
+              hint = `Origin error ${res.status} for ${host}. The site is down or errored.`;
+            }
+            if (host.endsWith(".app.com") && res.status !== 429 && res.status !== 403) {
+              hint = (hint ?? "") + " Tip: remove the trailing .com — Vercel URLs end in .vercel.app not .vercel.app.com.";
+            }
+            return err("fetch_failed", 502, { status: res.status, hint, host });
           }
 
           const ct = res.headers.get("content-type") ?? "";
