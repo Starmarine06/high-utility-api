@@ -7,11 +7,30 @@ import { fakeRoute } from "./routes/fake.js";
 import { badgeRoute } from "./routes/badge.js";
 import { withCors, corsHeaders } from "./lib/cors.js";
 import { json } from "./lib/cache.js";
+import { rateLimit } from "./lib/rate-limit.js";
 
 const app = new Hono<{ Bindings: Env }>();
 
-// CORS preflight — short-circuit with 204.
+// CORS preflight — short-circuit with 204 (before rate limit).
 app.options("*", () => new Response(null, { status: 204, headers: corsHeaders() }));
+
+// $0 protection: 60 req/min per IP globally, tighter on expensive fetch routes.
+// Uses in-memory sliding window per isolate (no KV cost). Cloudflare edge DDoS
+// is the outer layer; this is the app-level wall to stay inside 100k req/day.
+app.use(
+  "*",
+  rateLimit({
+    limit: 60,
+    windowSec: 60,
+    perRoute: {
+      "/v1/og": 30, // outbound fetch
+      "/v1/parse": 30, // outbound fetch + parsing
+      "/v1/fake": 60,
+      "/v1/badge": 100, // cheap SVG, higher limit for README embeds
+      "/v1/echo": 60,
+    },
+  }),
+);
 
 // Root landing — quick health + index.
 app.get("/", (c) =>
