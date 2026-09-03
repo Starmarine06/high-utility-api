@@ -4,8 +4,9 @@
 
 import { Hono } from "hono";
 import type { Env } from "../types.js";
-import { withCache, json, err } from "../lib/cache.js";
+import { json, err } from "../lib/cache.js";
 import { withCors } from "../lib/cors.js";
+import { stealthFetch } from "../lib/stealth.js";
 
 // --- HTML entity decode (minimal but covers the common cases). -----------
 
@@ -533,26 +534,13 @@ export const parseRoute = new Hono<{ Bindings: Env }>();
 
 async function fetchHtml(target: string): Promise<{ html: string; finalUrl: string }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const res = await fetch(target, {
-      redirect: "follow",
-      signal: controller.signal,
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (compatible; high-utility-api-parse/1.0; +https://github.com)",
-        accept: "text/html,application/xhtml+xml",
-      },
-    });
-    if (!res.ok) {
-      throw Object.assign(new Error(`fetch_failed_${res.status}`), { status: 502 });
-    }
+    const { res, html, finalUrl } = await stealthFetch(target, controller.signal);
+    if (!res.ok) throw Object.assign(new Error(`fetch_failed_${res.status}`), { status: 502 });
     const ct = res.headers.get("content-type") ?? "";
-    if (ct && !/text\/html|application\/xhtml/i.test(ct)) {
-      throw Object.assign(new Error(`not_html:${ct}`), { status: 415 });
-    }
-    const html = await res.text();
-    return { html, finalUrl: res.url || target };
+    if (ct && !/text\/html|application\/xhtml/i.test(ct)) throw Object.assign(new Error(`not_html:${ct}`), { status: 415 });
+    return { html, finalUrl };
   } finally {
     clearTimeout(timer);
   }
@@ -585,38 +573,24 @@ function buildParseResult(args: {
 
 parseRoute.get("/", async (c) => {
   const raw = c.req.query("url");
-  if (!raw) {
-    return withCors(err("missing_url", 400));
-  }
+  if (!raw) return withCors(err("missing_url", 400));
   let inputUrl: string;
   try {
     const u = new URL(raw);
-    if (u.protocol !== "http:" && u.protocol !== "https:") {
-      return withCors(err("invalid_url", 400));
-    }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return withCors(err("invalid_url", 400));
     inputUrl = u.toString();
   } catch {
     return withCors(err("invalid_url", 400));
   }
-
-  return withCors(
-    await withCache(
-      c,
-      "parse",
-      { key: inputUrl, ttl: 3600 },
-      async () => {
-        try {
-          const { html, finalUrl } = await fetchHtml(inputUrl);
-          return buildParseResult({ source: inputUrl, html, baseUrl: finalUrl, cached: false });
-        } catch (e) {
-          const status = (e as { status?: number })?.status ?? 502;
-          const message = (e as Error)?.message ?? "fetch_failed";
-          const aborted = message === "timeout";
-          return err(aborted ? "timeout" : message, aborted ? 504 : status);
-        }
-      },
-    ),
-  );
+  // No cache — stealth fetch every time
+  try {
+    const { html, finalUrl } = await fetchHtml(inputUrl);
+    return withCors(buildParseResult({ source: inputUrl, html, baseUrl: finalUrl, cached: false }));
+  } catch (e) {
+    const status = (e as { status?: number })?.status ?? 502;
+    const message = (e as Error)?.message ?? "fetch_failed";
+    return withCors(err(message, status));
+  }
 });
 
 parseRoute.post("/", async (c) => {
