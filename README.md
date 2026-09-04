@@ -41,7 +41,9 @@ Requires Node 18+ and `npx wrangler login` once.
 
 ### 1. OpenGraph / URL Metadata Extractor — `GET /v1/og`
 
-Fetches a URL and returns `title`, `description`, `image`, `favicon`, `site_name`, `canonical`, `type`, `url`.
+Fetches a URL and returns `title`, `description`, `image` (+ `images[]`), `favicon`, `site_name`, `canonical`, `type`, `url`, plus optional `locale`, `video`, `audio`, `author`, `keywords`, `datePublished`, `dateModified`.
+
+Priority: `og:*`/`twitter:*` meta → JSON-LD (`application/ld+json` on the page) → HTML fallbacks (`<title>`, `<h1>`, first plausible `<img>`). Script/style/nav noise is stripped before parsing, so no ads/scripts leak into fields.
 
 ```bash
 curl "https://high-utility-api.high-utility-api.workers.dev/v1/og?url=https://github.com"
@@ -55,6 +57,7 @@ curl "https://high-utility-api.high-utility-api.workers.dev/v1/og?url=https://gi
     "title": "GitHub · Build and ship software…",
     "description": "GitHub is where over 100M developers…",
     "image": "https://github.githubassets.com/images/modules/site/social-cards/github-social.png",
+    "images": [{ "url": "https://github.githubassets.com/images/modules/site/social-cards/github-social.png" }],
     "favicon": "https://github.com/favicon.ico",
     "site_name": "GitHub",
     "canonical": "https://github.com/",
