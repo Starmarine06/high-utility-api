@@ -83,6 +83,53 @@ test("github.com returns ok shape", async () => {
   assert.match(body.data.favicon, /^https?:\/\//);
 });
 
+test("new fields: page, product, oembed present", async () => {
+  const { status, body } = await getJson(
+    "/v1/og?url=" + encodeURIComponent("https://github.com"),
+  );
+  assert.equal(status, 200);
+  assert.ok(body.data.page, "page object missing");
+  assert.equal(typeof body.data.page.readingTime, "number");
+  assert.equal(typeof body.data.page.isPdf, "boolean");
+  assert.equal(body.fetchedStatus, 200);
+  assert.equal(typeof body.redirects, "number");
+  assert.equal(typeof body.responseTimeMs, "number");
+  // product/oembed may be null but the keys must exist.
+  assert.ok(Object.hasOwn(body.data, "product"));
+  assert.ok(Object.hasOwn(body.data, "oembed"));
+});
+
+test("card=generic returns an SVG", async () => {
+  const res = await fetch(
+    `${BASE}/v1/og?card=generic&url=${encodeURIComponent("https://github.com")}`,
+  );
+  assert.equal(res.ok, true);
+  const ct = res.headers.get("content-type") ?? "";
+  assert.match(ct, /image\/svg\+xml/i, "expected image/svg+xml");
+  const svg = await res.text();
+  assert.match(svg, /^<svg/, "expected svg root");
+  assert.match(svg, /font-weight="700"/, "expected title element");
+});
+
+test("pdf URL returns a viewable preview (not 415)", async () => {
+  const { status, body } = await getJson(
+    "/v1/og?url=" + encodeURIComponent("https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"),
+  );
+  assert.equal(status, 200);
+  assert.equal(body.data.type, "pdf");
+  assert.equal(body.data.page.isPdf, true);
+});
+
+test("oEmbed discovered for YouTube", async () => {
+  const { status, body } = await getJson(
+    "/v1/og?url=" + encodeURIComponent("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+  );
+  assert.equal(status, 200);
+  assert.ok(body.data.oembed, "expected oembed object for YouTube");
+  assert.equal(body.data.oembed.provider_name, "YouTube");
+  assert.equal(body.data.oembed.type, "video");
+});
+
 test("CORS headers present", async () => {
   const res = await fetch(
     `${BASE}/v1/og?url=${encodeURIComponent("https://example.com")}`,

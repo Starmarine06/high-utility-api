@@ -46,6 +46,7 @@ export interface StealthResult {
   res: Response;
   html: string;
   finalUrl: string;
+  redirects: number;
 }
 
 /**
@@ -61,6 +62,7 @@ export async function stealthFetch(
   let url = inputUrl;
   let cookies: string[] = [];
   let lastRes: Response | null = null;
+  let redirects = 0;
 
   for (let i = 0; i <= maxRedirects; i++) {
     const headers: Record<string, string> = stealthHeaders(url, opts.ua);
@@ -90,6 +92,7 @@ export async function stealthFetch(
         break;
       }
       url = new URL(loc, url).toString();
+      redirects++;
       lastRes = res;
       continue;
     }
@@ -106,7 +109,7 @@ export async function stealthFetch(
       });
       if (retry.ok) {
         const html = await retry.text();
-        return { res: retry, html, finalUrl: retry.url || url };
+        return { res: retry, html, finalUrl: retry.url || url, redirects };
       }
     }
 
@@ -120,9 +123,9 @@ export async function stealthFetch(
   if (lastRes.status >= 300 && lastRes.status < 400) {
     const final = await fetch(url, { redirect: "follow", signal, headers: stealthHeaders(url, opts.ua) });
     const html = await final.text();
-    return { res: final, html, finalUrl: final.url || url };
+    return { res: final, html, finalUrl: final.url || url, redirects };
   }
 
   const html = await lastRes.text();
-  return { res: lastRes, html, finalUrl: lastRes.url || url };
+  return { res: lastRes, html, finalUrl: lastRes.url || url, redirects };
 }

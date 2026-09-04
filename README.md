@@ -41,9 +41,9 @@ Requires Node 18+ and `npx wrangler login` once.
 
 ### 1. OpenGraph / URL Metadata Extractor — `GET /v1/og`
 
-Fetches a URL and returns `title`, `description`, `image` (+ `images[]`), `favicon`, `site_name`, `canonical`, `type`, `url`, plus optional `locale`, `video`, `audio`, `author`, `keywords`, `datePublished`, `dateModified`.
+Fetches a URL and returns `title`, `description`, `image` (+ `images[]`), `favicon`, `site_name`, `canonical`, `type`, `url`, `locale`, `video`, `audio`, `author`, `keywords`, `datePublished`, `dateModified`, `product`, `oembed`, and a `page` sub-object (origin + page signals).
 
-Priority: `og:*`/`twitter:*` meta → JSON-LD (`application/ld+json` on the page) → HTML fallbacks (`<title>`, `<h1>`, first plausible `<img>`). Script/style/nav noise is stripped before parsing, so no ads/scripts leak into fields.
+Priority: `og:*`/`twitter:*` meta → JSON-LD (`<script type="application/ld+json">`) → HTML fallbacks (`<title>`, `<h1>`, first plausible `<img>`). Script/style/nav noise is stripped before text parsing, image selection ranks og:images to the best hero, and URLs are entity-decoded + made absolute.
 
 ```bash
 curl "https://high-utility-api.high-utility-api.workers.dev/v1/og?url=https://github.com"
@@ -53,21 +53,53 @@ curl "https://high-utility-api.high-utility-api.workers.dev/v1/og?url=https://gi
 {
   "ok": true,
   "source": "https://github.com/",
+  "finalUrl": "https://github.com/",
+  "fetchedStatus": 200,
+  "redirects": 0,
+  "responseTimeMs": 465,
+  "stealth": true,
   "data": {
     "title": "GitHub · Build and ship software…",
     "description": "GitHub is where over 100M developers…",
     "image": "https://github.githubassets.com/images/modules/site/social-cards/github-social.png",
-    "images": [{ "url": "https://github.githubassets.com/images/modules/site/social-cards/github-social.png" }],
+    "images": [{ "url": "…/github-social.png" }],
     "favicon": "https://github.com/favicon.ico",
     "site_name": "GitHub",
     "canonical": "https://github.com/",
     "type": "object",
-    "url": "https://github.com/"
+    "url": "https://github.com/",
+    "product": null,
+    "oembed": null,
+    "page": {
+      "lang": "en",
+      "themeColor": "#1e2327",
+      "generator": null,
+      "cms": null,
+      "robots": { "noindex": false, "nofollow": false },
+      "readingTime": 76,
+      "contentType": "text/html; charset=utf-8",
+      "bytes": 576135,
+      "isPdf": false,
+      "isImage": false,
+      "isVideo": false,
+      "isAudio": false
+    }
   }
 }
 ```
 
-Error shapes: `{ "error": "missing_url" }` / `{ "error": "invalid_url" }` (400), `{ "error": "fetch_failed" }` (502), `{ "error": "timeout" }` (504).
+**Extra capabilities**
+
+- **PDF / image / video / audio URLs** don't error out — they return a minimal preview with `type`, the file name, and the matching `isXxx` flag set.
+- **`product`** — price, currency, availability, condition, brand, sku, rating from `og:product`/`product:*` meta + JSON-LD `Product` nodes.
+- **`oembed`** — auto-discovers the page's oEmbed endpoint (YouTube, Vimeo, SoundCloud…) and returns the oEmbed JSON, including the embeddable `html`.
+- **`page`** — origin signals (`contentType`, `bytes`) + page signals (`lang`, `themeColor`, `generator`, `cms`, `robots`, `readingTime`).
+- **SVG preview card** — `?card=generic|facebook|twitter` returns a rendered 1200×630 social preview card as `image/svg+xml` (drop-in for link-unfurl bots / embeds, no paid headless browser):
+  ```bash
+  curl "https://high-utility-api.high-utility-api.workers.dev/v1/og?card=generic&url=https://github.com"
+  ```
+
+Error shapes: `{ "error": "missing_url" }` / `{ "error": "invalid_url" }` (400), `{ "error": "fetch_failed" }` (502), `{ "error": "timeout" }` (504), `{ "error": "not_html" }` (415, for non-viewable binaries like JSON/CSV).
 
 ---
 
@@ -209,7 +241,7 @@ src/
     cors.ts             permissive CORS headers
     echo-store.ts       in-memory ring, createEndpoint/recordHitWithBody/getEntries
   routes/
-    og.ts               regex DOM parser, 6s fetch timeout, 24h cache
+    og.ts               regex DOM parser + JSON-LD + micro-parsers, stealth fetch, SVG card renderer, 15s fetch timeout
     parse.ts            pure-TS readability-lite + HTML→Markdown
     echo.ts             POST /create, ALL /:id, GET /:id/logs
     fake.ts             mulberry32 PRNG + per-locale pools, Luhn-valid cards
