@@ -118,6 +118,8 @@ interface ConvertCtx {
   baseUrl: string | null;
   /** Currently rendered "list item index" when inside an <ol>. */
   olIndex: number;
+  /** Recursion depth guard — bail at 64 to prevent stack overflow. */
+  depth: number;
 }
 
 type InlinePiece =
@@ -238,6 +240,7 @@ function inlineToMarkdown(pieces: InlinePiece[]): string {
 }
 
 function collectInline(s: string, start: number, stop: number, ctx: ConvertCtx): InlinePiece[] {
+  if (ctx.depth > 64) return [{ kind: "text", value: "..." }];
   const pieces: InlinePiece[] = [];
   let buf = "";
   const flush = () => {
@@ -268,21 +271,21 @@ function collectInline(s: string, start: number, stop: number, ctx: ConvertCtx):
     }
     if (tag === "strong" || tag === "b") {
       flush();
-      const inner = collectInline(s, end, findMatchingClose(s, end, tag), ctx);
+      const inner = collectInline(s, end, findMatchingClose(s, end, tag), { ...ctx, depth: ctx.depth + 1 });
       pieces.push({ kind: "strong", value: inner });
       i = advancePastClose(s, end, tag);
       continue;
     }
     if (tag === "em" || tag === "i") {
       flush();
-      const inner = collectInline(s, end, findMatchingClose(s, end, tag), ctx);
+      const inner = collectInline(s, end, findMatchingClose(s, end, tag), { ...ctx, depth: ctx.depth + 1 });
       pieces.push({ kind: "em", value: inner });
       i = advancePastClose(s, end, tag);
       continue;
     }
     if (tag === "code") {
       flush();
-      const inner = collectInline(s, end, findMatchingClose(s, end, tag), ctx);
+      const inner = collectInline(s, end, findMatchingClose(s, end, tag), { ...ctx, depth: ctx.depth + 1 });
       // For <code>, collapse to a single text run (ignore nested markup).
       const text = collectPlainText(s, end, findMatchingClose(s, end, tag));
       void inner;
@@ -295,7 +298,7 @@ function collectInline(s: string, start: number, stop: number, ctx: ConvertCtx):
       const closeStart = findMatchingClose(s, end, tag);
       const tagText = s.slice(i, end);
       const href = attr(tagText, "href") ?? "";
-      const inner = collectInline(s, end, closeStart, ctx);
+      const inner = collectInline(s, end, closeStart, { ...ctx, depth: ctx.depth + 1 });
       const abs = href ? resolveUrl(href, ctx.baseUrl) : "";
       pieces.push({ kind: "link", href: abs, value: inner });
       i = advancePastClose(s, end, tag);
@@ -318,7 +321,7 @@ function collectInline(s: string, start: number, stop: number, ctx: ConvertCtx):
     }
     // Unknown inline tag: drop, keep inner content as plain.
     flush();
-    const inner = collectInline(s, end, findMatchingClose(s, end, tag), ctx);
+    const inner = collectInline(s, end, findMatchingClose(s, end, tag), { ...ctx, depth: ctx.depth + 1 });
     pieces.push(...inner);
     i = advancePastClose(s, end, tag);
   }
@@ -340,26 +343,28 @@ function collectPlainText(s: string, start: number, stop: number): string {
 }
 
 // Find the start index of the matching </tag>, accounting for nested same-tag.
+// Iterative: walks forward once, counting open/close depth.
 function findMatchingClose(s: string, from: number, tag: string): number {
-  const openRe = new RegExp(`<${tag}\\b`, "gi");
-  const closeRe = new RegExp(`</${tag}\\s*>`, "gi");
-  openRe.lastIndex = from;
-  closeRe.lastIndex = from;
+  const openPat = `<${tag}\\b`;
+  const closePat = `</${tag}\\s*>`;
+  const openRe = new RegExp(openPat, "gi");
+  const closeRe = new RegExp(closePat, "gi");
   let depth = 1;
-  while (depth > 0) {
-    closeRe.lastIndex = Math.max(closeRe.lastIndex, from);
-    const close = closeRe.exec(s);
-    if (!close) return s.length;
-    openRe.lastIndex = Math.max(openRe.lastIndex, from);
-    let opensBefore = 0;
-    while (true) {
-      const open = openRe.exec(s);
-      if (!open || open.index >= close.index) break;
-      opensBefore++;
+  let pos = from;
+  while (depth > 0 && pos < s.length) {
+    openRe.lastIndex = pos;
+    closeRe.lastIndex = pos;
+    const nextOpen = openRe.exec(s);
+    const nextClose = closeRe.exec(s);
+    if (!nextClose) return s.length;
+    if (nextOpen && nextOpen.index < nextClose.index) {
+      pos = nextOpen.index + nextOpen[0].length;
+      depth++;
+    } else {
+      pos = nextClose.index + nextClose[0].length;
+      depth--;
+      if (depth === 0) return nextClose.index;
     }
-    depth = depth + opensBefore - 1;
-    if (depth === 0) return close.index;
-    from = close.index + close[0].length;
   }
   return s.length;
 }
@@ -374,6 +379,7 @@ function advancePastClose(s: string, from: number, tag: string): number {
 
 // Walk top-level nodes, emitting markdown lines.
 function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): string[] {
+  if (ctx.depth > 64) return ["[depth limit]"];
   const out: string[] = [];
   let i = start;
   while (i < stop) {
@@ -399,7 +405,7 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
     if (headingMatch) {
       const level = Number(headingMatch[1]);
       const close = findMatchingClose(s, end, tag);
-      const inline = collectInline(s, end, close, ctx);
+      const inline = collectInline(s, end, close, { ...ctx, depth: ctx.depth + 1 });
       const text = inlineToMarkdown(inline).trim();
       if (text) out.push("#".repeat(level) + " " + text, "");
       i = advancePastClose(s, end, tag);
@@ -408,7 +414,7 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
 
     if (tag === "p") {
       const close = findMatchingClose(s, end, tag);
-      const inline = collectInline(s, end, close, ctx);
+      const inline = collectInline(s, end, close, { ...ctx, depth: ctx.depth + 1 });
       const text = inlineToMarkdown(inline).trim();
       if (text) out.push(text, "");
       i = advancePastClose(s, end, tag);
@@ -417,7 +423,7 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
 
     if (tag === "blockquote") {
       const close = findMatchingClose(s, end, tag);
-      const inner = walkBlocks(s, end, close, ctx).join("\n").trim();
+      const inner = walkBlocks(s, end, close, { ...ctx, depth: ctx.depth + 1 }).join("\n").trim();
       if (inner) {
         for (const line of inner.split("\n")) {
           out.push("> " + line);
@@ -458,9 +464,9 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
       let m: RegExpExecArray | null;
       while ((m = liRe.exec(s.slice(end, close))) !== null) {
         const liInner = m[1];
-        const inline = collectInline(s, end + m.index, end + m.index, ctx); // unused
+        const inline = collectInline(s, end + m.index, end + m.index, { ...ctx, depth: ctx.depth + 1 }); // unused
         // Render li body via block walk so nested lists / paragraphs work.
-        const body = walkBlocks(s, end + m.index, end + m.index + liInner.length, ctx)
+        const body = walkBlocks(s, end + m.index, end + m.index + liInner.length, { ...ctx, depth: ctx.depth + 1 })
           .join("\n")
           .trim()
           .replace(/\n+/g, " ");
@@ -483,7 +489,7 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
 
     if (BLOCK_TAGS.has(tag)) {
       const close = findMatchingClose(s, end, tag);
-      const inner = walkBlocks(s, end, close, ctx);
+      const inner = walkBlocks(s, end, close, { ...ctx, depth: ctx.depth + 1 });
       if (inner.length) out.push(...inner);
       i = advancePastClose(s, end, tag);
       continue;
@@ -494,7 +500,7 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
       i = end;
     } else {
       const close = findMatchingClose(s, end, tag);
-      const inline = collectInline(s, end, close, ctx);
+      const inline = collectInline(s, end, close, { ...ctx, depth: ctx.depth + 1 });
       const text = inlineToMarkdown(inline).trim();
       if (text) out.push(text, "");
       i = advancePastClose(s, end, tag);
@@ -506,7 +512,7 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
 function htmlToMarkdown(html: string, baseUrl: string | null): string {
   const cleaned = stripBlocks(html);
   const root = extractRoot(cleaned);
-  const ctx: ConvertCtx = { baseUrl, olIndex: 1 };
+  const ctx: ConvertCtx = { baseUrl, olIndex: 1, depth: 0 };
   const lines = walkBlocks(root, 0, root.length, ctx);
   // Collapse 3+ blank lines to one, trim trailing whitespace.
   const collapsed: string[] = [];
