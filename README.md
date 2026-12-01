@@ -139,6 +139,8 @@ curl "https://high-utility-api.high-utility-api.workers.dev/v1/parse?url=https:/
 
 Converter covers `h1–h6`, `p`, `br`, `hr`, `strong`/`em`, `code`/`pre`, `blockquote`, `a`, `img`, `ul`/`ol`/`li`; strips `script`/`style`/`noscript`/`svg`/`iframe` + comments.
 
+Thin pages (under 400 characters) fall back to `__NEXT_DATA__` and JSON-LD text; `fallbackUsed` says which. Every response has an `llm` block with `chunks` (about 4,000 characters each), `headings`, `links`, `tokensEst` and `chunkCount`.
+
 ---
 
 ### 3. Disposable Webhook / Request Echo — `POST /v1/echo/create`

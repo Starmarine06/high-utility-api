@@ -371,7 +371,9 @@ function findMatchingClose(s: string, from: number, tag: string): number {
 
 function advancePastClose(s: string, from: number, tag: string): number {
   const closeIdx = findMatchingClose(s, from, tag);
-  const closeRe = new RegExp(`</${tag}\\s*>`, "i");
+  // "g" so that lastIndex counts: without it this finds the first close tag in
+  // the page and the walk loops forever on any two sibling elements.
+  const closeRe = new RegExp(`</${tag}\\s*>`, "gi");
   closeRe.lastIndex = closeIdx;
   const m = closeRe.exec(s);
   return m ? m.index + m[0].length : s.length;
@@ -553,6 +555,66 @@ async function fetchHtml(target: string): Promise<{ html: string; finalUrl: stri
   }
 }
 
+// Next.js pages often render client side, leaving the copy only in this blob.
+function extractNextDataText(html: string): string | null {
+  const m = html.match(/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (!m) return null;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") {
+      const s = v.trim();
+      if (s.length > 25 && s.length < 5000 && !seen.has(s) && /[a-zA-Z]{3,}/.test(s) && !/^https?:\/\//.test(s) && !/^[0-9a-f-]{20,}$/i.test(s)) {
+        seen.add(s);
+        out.push(s);
+      }
+    } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  try {
+    walk(JSON.parse(m[1]));
+  } catch {
+    return null;
+  }
+  return out.length ? out.join("\n\n") : null;
+}
+
+function extractJsonLdText(html: string): string[] {
+  const out: string[] = [];
+  const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    try {
+      const texts = JSON.stringify(JSON.parse(m[1])).match(/"[^"]{20,}"/g) ?? [];
+      for (const t of texts) out.push(t.slice(1, -1));
+    } catch {
+      // A broken block is skipped.
+    }
+  }
+  return out;
+}
+
+// Paragraph-aligned chunks plus an outline, ready to feed a language model.
+function chunkForLlm(markdown: string, maxChars = 4000) {
+  const headings = [...markdown.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => m[1].trim());
+  const links = [...markdown.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g)].map((m) => `${m[1]} -> ${m[2]}`);
+  const chunks: string[] = [];
+  let cur = "";
+  for (const b of markdown.split(/\n{2,}/)) {
+    if ((cur + "\n\n" + b).length > maxChars && cur) {
+      chunks.push(cur.trim());
+      cur = b;
+    } else cur = cur ? cur + "\n\n" + b : b;
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  return { chunks, headings, links };
+}
+
+function llmBlock(markdown: string, limit: number) {
+  const { chunks, headings, links } = chunkForLlm(markdown.slice(0, limit));
+  return { chunks, headings, links: links.slice(0, 50), tokensEst: Math.ceil(markdown.length / 4), chunkCount: chunks.length };
+}
+
 function buildParseResult(args: {
   source: string;
   html: string;
@@ -560,22 +622,60 @@ function buildParseResult(args: {
   cached: boolean;
 }) {
   const { html, baseUrl, source, cached } = args;
-  const cleaned = stripBlocks(html);
-  const title = extractTitle(cleaned);
-  const byline = extractByline(cleaned);
-  const text = htmlToText(cleaned);
-  const markdown = htmlToMarkdown(cleaned, baseUrl);
-  return json({
-    ok: true,
-    source,
-    markdown,
-    text,
-    title,
-    byline,
-    length: text.length,
-    lengthMarkdown: markdown.length,
-    cached,
-  });
+  try {
+    const nextDataText = extractNextDataText(html);
+    const cleaned = stripBlocks(html);
+    const title = extractTitle(cleaned);
+    const byline = extractByline(cleaned);
+    let text = htmlToText(cleaned);
+    let markdown = htmlToMarkdown(cleaned, baseUrl);
+    let fallbackUsed: string | null = null;
+    // Thin result: fall back to the page's embedded data.
+    if (markdown.trim().length < 400 && nextDataText && nextDataText.length > markdown.length) {
+      markdown = `# ${title ?? "Untitled"}\n\n${nextDataText}\n\n---\n\n${markdown}`.trim() + "\n";
+      text = nextDataText + "\n\n" + text;
+      fallbackUsed = "__NEXT_DATA__";
+    }
+    if (markdown.trim().length < 400) {
+      const ld = extractJsonLdText(html);
+      if (ld.length) {
+        markdown += "\n\n<!-- json-ld -->\n" + ld.join("\n\n");
+        fallbackUsed = fallbackUsed ? `${fallbackUsed}+json-ld` : "json-ld";
+      }
+    }
+    return json({
+      ok: true,
+      source,
+      title,
+      byline,
+      markdown,
+      text,
+      length: text.length,
+      lengthMarkdown: markdown.length,
+      cached,
+      fallbackUsed,
+      llm: llmBlock(markdown, 50000),
+    });
+  } catch (e) {
+    // Pathological markup: return plain text rather than a 500.
+    const title = extractTitle(html);
+    const text = htmlToText(stripBlocks(html)).slice(0, 40000);
+    const markdown = `# ${title ?? "Untitled"}\n\n${text.slice(0, 30000)}`;
+    return json({
+      ok: true,
+      source,
+      title,
+      byline: null,
+      markdown,
+      text,
+      length: text.length,
+      lengthMarkdown: markdown.length,
+      cached,
+      fallbackUsed: "stack-overflow-fallback",
+      warning: String((e as Error)?.message ?? e).slice(0, 200),
+      llm: llmBlock(markdown, 20000),
+    });
+  }
 }
 
 parseRoute.get("/", async (c) => {
