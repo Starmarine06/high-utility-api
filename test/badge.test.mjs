@@ -57,8 +57,8 @@ test("GET /v1/badge for-the-badge uses height 28", async () => {
   assert.match(body, /height="28"/, "for-the-badge should have height 28");
 });
 
-test("GET /v1/presets returns >= 5 presets", async () => {
-  const { status, body } = await getJson("/v1/presets");
+test("GET /v1/badge/presets returns >= 5 presets", async () => {
+  const { status, body } = await getJson("/v1/badge/presets");
   assert.equal(status, 200);
   assert.equal(body.ok, true);
   assert.ok(Array.isArray(body.presets), "presets should be an array");
@@ -91,4 +91,4 @@ for (const { name, fn } of tests) {
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed === 0 ? 0 : 1);
+process.exitCode = failed === 0 ? 0 : 1;

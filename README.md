@@ -1,6 +1,6 @@
 # High-Utility API
 
-> 5 developer micro-APIs
+> 6 developer micro-APIs
 > Live: **https://high-utility-api.high-utility-api.workers.dev**
 
 [![Deploy](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=deploy&status=Cloudflare%20Workers&color=F38020)](https://high-utility-api.high-utility-api.workers.dev)
@@ -9,7 +9,7 @@
 [![License: MIT](https://high-utility-api.high-utility-api.workers.dev/v1/badge?label=license&status=MIT&color=yellow)](LICENSE)
 <!-- Badges above are dogfooded via this API's own /v1/badge endpoint (shields.io replacement) -->
 
-A single Hono + TypeScript worker that exposes 5 high-utility endpoints devs actually need. No database, no auth, no paid deps — pure edge compute + `caches.default`.
+A single Hono + TypeScript worker that exposes 6 high-utility endpoints devs actually need. No database, no auth, no paid deps — pure edge compute + `caches.default`.
 
 | # | Endpoint | What it does | Cache |
 |---|----------|--------------|-------|
@@ -18,6 +18,7 @@ A single Hono + TypeScript worker that exposes 5 high-utility endpoints devs act
 | 3 | `POST /v1/echo/create` → `ANY /v1/echo/:id` → `GET /:id/logs` | Disposable webhook inspector (Stripe/GitHub-style) | 1h TTL, in-memory ring |
 | 4 | `GET /v1/fake?seed=&count=&type=` | Deterministic fake data (`user`, `address`, `card`, `transaction`, `company`, `product`, `lorem`) | 1h edge |
 | 5 | `GET /v1/badge?label=&status=&color=&style=` | Dynamic SVG status badges (shields.io-style, 5 styles) | 1y immutable CDN |
+| 6 | `GET /v1/placeholder?w=&h=&text=&bg=&fg=` | SVG placeholder images for mockups and layouts | 1y immutable CDN |
 
 ---
 
@@ -227,6 +228,23 @@ curl "https://high-utility-api.high-utility-api.workers.dev/v1/badge/presets"
 | `cacheBust` | `1` to emit `no-store` | off (immutable 1y otherwise) |
 
 Returns `image/svg+xml` (Verdana 11px, clipPath-rounded, text-shadow like shields). Eight presets at `/v1/badge/presets`. Path style `/v1/badge/:label/:status/:color` also works.
+
+---
+
+### 6. Placeholder Image — `GET /v1/placeholder`
+
+```markdown
+![hero](https://high-utility-api.high-utility-api.workers.dev/v1/placeholder?w=1200&h=400&text=Hero&bg=222&fg=fff)
+```
+
+| Param | Values | Default |
+|-------|--------|---------|
+| `w` | 1–4000 | `600` |
+| `h` | 1–4000 | same as `w` |
+| `text` | up to 100 characters | `W×H` |
+| `bg` / `fg` | 3 or 6 digit hex | `ccc` / `555` |
+
+Returns `image/svg+xml`.
 
 ---
 

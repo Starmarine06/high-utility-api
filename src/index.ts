@@ -5,6 +5,7 @@ import { parseRoute } from "./routes/parse.js";
 import { echoRoute } from "./routes/echo.js";
 import { fakeRoute } from "./routes/fake.js";
 import { badgeRoute } from "./routes/badge.js";
+import { placeholderRoute } from "./routes/placeholder.js";
 import { withCors, corsHeaders } from "./lib/cors.js";
 import { json } from "./lib/cache.js";
 import { rateLimit } from "./lib/rate-limit.js";
@@ -28,6 +29,7 @@ app.use(
       "/v1/fake": 60,
       "/v1/badge": 100, // cheap SVG, higher limit for README embeds
       "/v1/echo": 60,
+      "/v1/placeholder": 100,
     },
   }),
 );
@@ -47,6 +49,7 @@ app.get("/", (c) =>
         "GET  /v1/echo/:id/logs returns the captured requests",
         "GET  /v1/fake?seed=&count=&type=",
         "GET  /v1/badge?label=&status=&color=",
+        "GET  /v1/placeholder?w=&h=&text=&bg=&fg=",
       ],
     }),
   ),
@@ -59,6 +62,7 @@ app.route("/v1/parse", parseRoute);
 app.route("/v1/echo", echoRoute);
 app.route("/v1/fake", fakeRoute);
 app.route("/v1/badge", badgeRoute);
+app.route("/v1/placeholder", placeholderRoute);
 
 // 404 + global error handler.
 app.notFound((c) => withCors(json({ error: "not_found", path: c.req.path }, { status: 404 })));

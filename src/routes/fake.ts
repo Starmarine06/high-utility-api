@@ -279,7 +279,7 @@ const POOLS: Record<Locale, LocalePools> = {
 const CARD_BRANDS = [
   { name: "Visa", prefix: "4", length: 16 },
   { name: "Mastercard", prefix: "5", length: 16 },
-  { name: "Amex", prefix: "3", length: 15 },
+  { name: "Amex", prefix: "37", length: 15 },
 ] as const;
 
 // ---------------------------------------------------------------------------

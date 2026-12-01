@@ -34,14 +34,14 @@ async function main() {
   assert.deepEqual(r2, r1, "identical seed+type+count+locale must produce deep-equal response");
   console.log("determinism: deep-equal across two requests");
 
-  // 3. Card numbers must start with Visa (4) or MC (5).
+  // 3. Card numbers must start with Visa (4), MC (5) or Amex (37).
   const r3 = await getJson("/v1/fake?type=card&count=3");
   assert.equal(r3.ok, true, "card.ok should be true");
   assert.equal(r3.type, "card", "card.type should be card");
   assert.equal(r3.data.length, 3, "card.data.length should be 3");
   for (const card of r3.data) {
     const n = String(card.number);
-    assert.ok(/^[45]/.test(n), `card.number must start with 4 or 5 (got ${n})`);
+    assert.ok(/^(4|5|37)/.test(n), `card.number must start with 4, 5 or 37 (got ${n})`);
     assert.ok(n.length >= 13 && n.length <= 19, `card.number length plausible (got ${n.length})`);
   }
   console.log(`cards: prefix OK for ${r3.data.length} cards`);

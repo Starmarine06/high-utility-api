@@ -499,11 +499,12 @@ function walkBlocks(s: string, start: number, stop: number, ctx: ConvertCtx): st
     if (selfClosing) {
       i = end;
     } else {
-      const close = findMatchingClose(s, end, tag);
-      const inline = collectInline(s, end, close, { ...ctx, depth: ctx.depth + 1 });
+      // Include the tag itself, so a bare <a> or <strong> keeps its link or emphasis.
+      const past = advancePastClose(s, end, tag);
+      const inline = collectInline(s, i, past, { ...ctx, depth: ctx.depth + 1 });
       const text = inlineToMarkdown(inline).trim();
       if (text) out.push(text, "");
-      i = advancePastClose(s, end, tag);
+      i = past;
     }
   }
   return out;
